@@ -1,24 +1,15 @@
 import { useMemo, useState, useSyncExternalStore } from 'react';
-import { emptyDraft, toDraft, uploadDateOf, type Campaign, type CampaignDraft } from './domain/campaign';
-import { EMPTY_FILTER, isFilterActive, matchesFilter, type CampaignFilter } from './domain/filter';
+import { emptyDraft, toDraft, type CampaignDraft } from './domain/campaign';
+import { buildDashboard } from './domain/dashboard';
+import { EMPTY_FILTER, isFilterActive, type CampaignFilter } from './domain/filter';
 import { buildSampleCampaigns } from './data/sampleData';
 import type { CampaignStore } from './storage/campaignStore';
 import { CampaignDrawer } from './ui/CampaignDrawer';
-import { CampaignTable } from './ui/CampaignTable';
+import { Dashboard } from './ui/Dashboard';
 import { Header } from './ui/Header';
 
 /** 열린 상세 패널: 기존 협업(id) 또는 신규('new') */
 type DrawerTarget = { kind: 'edit'; id: string } | { kind: 'new' } | null;
-
-/** 업로드 예정일이 가까운 순, 날짜 미정은 뒤로 */
-function byUploadDate(a: Campaign, b: Campaign): number {
-  const da = uploadDateOf(a);
-  const db = uploadDateOf(b);
-  if (da === db) return a.createdAt.localeCompare(b.createdAt);
-  if (da === null) return 1;
-  if (db === null) return -1;
-  return da.localeCompare(db);
-}
 
 interface AppProps {
   store: CampaignStore;
@@ -31,10 +22,7 @@ export function App({ store, confirm = (m) => window.confirm(m) }: AppProps) {
   const [filter, setFilter] = useState<CampaignFilter>(EMPTY_FILTER);
   const [drawer, setDrawer] = useState<DrawerTarget>(null);
 
-  const visible = useMemo(
-    () => campaigns.filter((c) => matchesFilter(c, filter)).sort(byUploadDate),
-    [campaigns, filter],
-  );
+  const sections = useMemo(() => buildDashboard(campaigns, filter), [campaigns, filter]);
   const editing = drawer?.kind === 'edit' ? store.getCampaign(drawer.id) : undefined;
   const isFiltered = isFilterActive(filter);
 
@@ -93,13 +81,10 @@ export function App({ store, confirm = (m) => window.confirm(m) }: AppProps) {
           </div>
         ) : (
           <>
-            {isFiltered && visible.length === 0 ? (
+            {isFiltered && sections.every((s) => s.count === 0) && (
               <p className="notice">검색·필터 조건에 맞는 협업이 없습니다.</p>
-            ) : (
-              <div className="list-card">
-                <CampaignTable campaigns={visible} onOpen={(id) => setDrawer({ kind: 'edit', id })} />
-              </div>
             )}
+            <Dashboard sections={sections} onOpen={(id) => setDrawer({ kind: 'edit', id })} />
           </>
         )}
       </main>
