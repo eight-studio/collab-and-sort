@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { CampaignStore, MemoryStorage, type StorageLike } from './storage/campaignStore';
+import './index.css';
 
 /** localStorage를 못 쓰는 환경(시크릿 모드 제한 등)에서는 메모리에만 저장 */
 function pickStorage(): StorageLike {
