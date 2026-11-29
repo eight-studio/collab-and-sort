@@ -82,9 +82,18 @@ input[type='date'].input { color-scheme: dark; }
 .menu-panel button:hover { background: var(--surface); }
 .menu-panel .danger { color: var(--danger); }
 
-/* ---------- 리스트 ---------- */
-.list-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
-.list-card .campaign-table thead th { border-top: 0; }
+/* ---------- 섹션·월별 그룹 ---------- */
+.sections { display: grid; gap: 32px; }
+.section-title { display: flex; align-items: center; gap: 8px; font-size: 1.1rem; margin: 0 0 12px; }
+.count-badge { font-size: .8rem; color: var(--muted); background: var(--surface-2); border: 1px solid var(--border); border-radius: 999px; padding: 0 8px; }
+.section-empty { color: var(--muted); padding: 16px; border: 1px dashed var(--border); border-radius: var(--radius); margin: 0; }
+
+.month-group { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: 12px; overflow: hidden; }
+.month-toggle { display: flex; align-items: center; gap: 8px; width: 100%; padding: 12px 16px; background: none; border: 0; font-weight: 600; cursor: pointer; text-align: left; }
+.chevron { display: inline-block; transition: transform .15s; color: var(--muted); }
+.chevron.open { transform: rotate(90deg); }
+.month-summary { display: flex; gap: 20px; justify-content: flex-end; padding: 10px 16px; border-top: 1px solid var(--border); background: var(--surface-2); color: var(--muted); font-size: .9rem; }
+.month-summary strong { color: var(--text); margin-left: 4px; font-variant-numeric: tabular-nums; }
 
 /* ---------- 테이블 ---------- */
 .campaign-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
