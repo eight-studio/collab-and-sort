@@ -215,3 +215,112 @@ describe('신규·삭제·초기화', () => {
     expect(screen.getByText('아직 등록된 협업이 없어요')).toBeInTheDocument();
   });
 });
+
+describe('정산 (#4 완료 조건)', () => {
+  const TODAY = '2026-11-30';
+  const summary = () => screen.getByRole('region', { name: '전체 정산 요약' });
+  const card = (label: string) => within(summary()).getByText(label).closest('.card') as HTMLElement;
+
+  beforeEach(() => {
+    store.createCampaign({ brandName: '브랜드 가', rate: 500000, milestones: { upload: { date: '2026-12-10' } } });
+    store.createCampaign({ brandName: '브랜드 나', rate: 200000, paidAmount: 200000 });
+  });
+
+  it('전체 정산 요약에 총 합의액·입금 완료·미입금·지출·순수익이 보인다', () => {
+    render(<App store={store} today={TODAY} />);
+    expect(card('총 합의액')).toHaveTextContent('700,000원');
+    expect(card('입금 완료')).toHaveTextContent('200,000원');
+    expect(card('미입금 잔액')).toHaveTextContent('500,000원');
+    expect(card('미입금 잔액')).toHaveTextContent('1건');
+    expect(card('지출')).toHaveTextContent('0원');
+    expect(card('순수익')).toHaveTextContent('200,000원');
+  });
+
+  it('상세에서 입금액을 입력하면 건별 요약이 바로 바뀌고, 저장하면 전체 요약에 반영된다', async () => {
+    render(<App store={store} today={TODAY} />);
+    await userEvent.click(screen.getByRole('button', { name: '브랜드 가' }));
+    const dialog = screen.getByRole('dialog');
+    const money = within(dialog).getByLabelText('정산 요약');
+    expect(money).toHaveTextContent('미입금');
+    expect(money).toHaveTextContent('500,000원');
+
+    await userEvent.selectOptions(within(dialog).getByLabelText('과세/정산 구분'), '3.3% 원천징수');
+    await userEvent.type(within(dialog).getByLabelText('실입금액 (원)'), '300000');
+    await userEvent.type(within(dialog).getByLabelText('입금일'), '2026-11-28');
+    expect(money).toHaveTextContent('부분 입금');
+    expect(within(money).getByText('미입금 잔액').nextElementSibling).toHaveTextContent('200,000원');
+
+    await userEvent.click(within(dialog).getByRole('button', { name: '저장' }));
+    expect(card('입금 완료')).toHaveTextContent('500,000원');
+    expect(card('미입금 잔액')).toHaveTextContent('200,000원');
+    expect(store.listCampaigns()[0]).toMatchObject({
+      paidAmount: 300000,
+      paidAt: '2026-11-28',
+      taxType: 'withholding',
+    });
+  });
+
+  it('상세에서 지출을 추가·삭제하면 건별·전체 순수익이 맞게 바뀐다', async () => {
+    const confirm = vi.fn(() => true);
+    render(<App store={store} today={TODAY} confirm={confirm} />);
+    await userEvent.click(screen.getByRole('button', { name: '브랜드 나' }));
+    const dialog = screen.getByRole('dialog');
+
+    await userEvent.selectOptions(within(dialog).getByLabelText('지출 항목'), '외주 편집');
+    await userEvent.type(within(dialog).getByLabelText('지출 금액'), '50000');
+    await userEvent.type(within(dialog).getByLabelText('지출 메모'), '편집비');
+    await userEvent.click(within(dialog).getByRole('button', { name: '지출 추가' }));
+
+    expect(within(dialog).getByRole('list', { name: '지출 목록' })).toHaveTextContent('외주 편집편집비');
+    const money = within(dialog).getByLabelText('정산 요약');
+    expect(within(money).getByText('순수익 (입금 기준)').nextElementSibling).toHaveTextContent('150,000원');
+    expect(store.listExpenses()[0]).toMatchObject({ category: 'outsourcing', amount: 50000, spentAt: TODAY });
+    // 지출은 저장 버튼 없이 바로 반영된다
+    expect(card('지출')).toHaveTextContent('50,000원');
+    expect(card('순수익')).toHaveTextContent('150,000원');
+
+    await userEvent.click(within(dialog).getByRole('button', { name: '외주 편집 50,000원 지출 삭제' }));
+    expect(confirm).toHaveBeenCalled();
+    expect(store.listExpenses()).toHaveLength(0);
+    expect(card('순수익')).toHaveTextContent('200,000원');
+  });
+
+  it('지출 금액이 비어 있으면 추가하지 않는다', async () => {
+    render(<App store={store} today={TODAY} />);
+    await userEvent.click(screen.getByRole('button', { name: '브랜드 나' }));
+    const dialog = screen.getByRole('dialog');
+    await userEvent.click(within(dialog).getByRole('button', { name: '지출 추가' }));
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('금액을 입력해 주세요');
+    expect(store.listExpenses()).toHaveLength(0);
+  });
+
+  it('지출 입력칸에서 Enter를 누르면 협업 저장이 아니라 지출 추가로 처리된다', async () => {
+    render(<App store={store} today={TODAY} />);
+    await userEvent.click(screen.getByRole('button', { name: '브랜드 나' }));
+    const dialog = screen.getByRole('dialog');
+    await userEvent.type(within(dialog).getByLabelText('지출 금액'), '1000{Enter}');
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(store.listExpenses()).toHaveLength(1);
+  });
+
+  it('신규 협업에서는 저장 후 지출을 추가하라는 안내가 보인다', async () => {
+    render(<App store={store} today={TODAY} />);
+    await userEvent.click(screen.getAllByRole('button', { name: '+ 신규 협업' })[0]);
+    expect(screen.getByText('협업을 저장한 뒤 지출을 추가할 수 있어요.')).toBeInTheDocument();
+  });
+
+  it('운영비를 추가하면 전체 지출과 순수익에 포함된다', async () => {
+    render(<App store={store} today={TODAY} />);
+    await userEvent.click(screen.getByRole('button', { name: '운영비 관리' }));
+    const dialog = screen.getByRole('dialog', { name: '운영비' });
+    await userEvent.selectOptions(within(dialog).getByLabelText('지출 항목'), '스튜디오/장비 대여');
+    await userEvent.type(within(dialog).getByLabelText('지출 금액'), '30000');
+    await userEvent.click(within(dialog).getByRole('button', { name: '지출 추가' }));
+
+    expect(store.listExpensesByCampaign(null)).toHaveLength(1);
+    await userEvent.click(within(dialog).getByRole('button', { name: '닫기' }));
+    expect(card('지출')).toHaveTextContent('30,000원');
+    expect(card('지출')).toHaveTextContent('운영비 30,000원');
+    expect(card('순수익')).toHaveTextContent('170,000원');
+  });
+});

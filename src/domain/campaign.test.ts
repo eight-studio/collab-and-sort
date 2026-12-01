@@ -88,6 +88,7 @@ describe('normalizeDraft', () => {
     expect(d).toEqual({
       brandName: '테스트 브랜드',
       rate: 0,
+      taxType: 'unspecified',
       secondaryUsage: false,
       platforms: [],
       note: '',
@@ -109,6 +110,9 @@ describe('normalizeDraft', () => {
     [{ brandName: 'x', rate: -1 }, 'rate'],
     [{ brandName: 'x', rate: 1.5 }, 'rate'],
     [{ brandName: 'x', platforms: ['facebook' as never] }, 'platforms'],
+    [{ brandName: 'x', taxType: 'vat' as never }, 'taxType'],
+    [{ brandName: 'x', paidAmount: -100 }, 'paidAmount'],
+    [{ brandName: 'x', paidAt: '2026-13-01' }, 'paidAt'],
     [{ brandName: 'x', milestones: { upload: { date: '2026/12/01' } } }, 'milestones.upload.date'],
     [{ brandName: 'x', milestones: { payment: { date: '2026-02-30' } } }, 'milestones.payment.date'],
   ])('잘못된 입력 %o 은 거부한다 (%s)', (input, hint) => {
