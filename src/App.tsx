@@ -9,15 +9,18 @@ import {
 } from './domain/campaign';
 import { buildDashboard } from './domain/dashboard';
 import { EMPTY_FILTER, isFilterActive, type CampaignFilter } from './domain/filter';
+import { settlementTotals } from './domain/settlement';
 import { buildSampleCampaigns, buildSampleExpenses } from './data/sampleData';
 import type { CampaignStore } from './storage/campaignStore';
 import { CampaignDrawer } from './ui/CampaignDrawer';
 import { Dashboard } from './ui/Dashboard';
 import { formatWon, todayIso } from './ui/format';
 import { Header } from './ui/Header';
+import { OperatingExpensesDrawer } from './ui/OperatingExpensesDrawer';
+import { SettlementSummary } from './ui/SettlementSummary';
 
-/** 열린 상세 패널: 기존 협업(id) 또는 신규('new') */
-type DrawerTarget = { kind: 'edit'; id: string } | { kind: 'new' } | null;
+/** 열린 패널: 기존 협업(id), 신규, 운영비 */
+type DrawerTarget = { kind: 'edit'; id: string } | { kind: 'new' } | { kind: 'operating' } | null;
 
 interface AppProps {
   store: CampaignStore;
@@ -35,6 +38,7 @@ export function App({ store, confirm = (m) => window.confirm(m), today = todayIs
   const sections = useMemo(() => buildDashboard(campaigns, filter), [campaigns, filter]);
   const editing = drawer?.kind === 'edit' ? store.getCampaign(drawer.id) : undefined;
   const isFiltered = isFilterActive(filter);
+  const totals = useMemo(() => settlementTotals(campaigns, expenses), [campaigns, expenses]);
 
   const addExpense = (campaignId: string | null) => (input: ExpenseInput) =>
     store.createExpense({ ...input, campaignId });
@@ -100,6 +104,7 @@ export function App({ store, confirm = (m) => window.confirm(m), today = todayIs
           </div>
         ) : (
           <>
+            <SettlementSummary totals={totals} onOpenOperating={() => setDrawer({ kind: 'operating' })} />
             {isFiltered && sections.every((s) => s.count === 0) && (
               <p className="notice">검색·필터 조건에 맞는 협업이 없습니다.</p>
             )}
@@ -129,6 +134,15 @@ export function App({ store, confirm = (m) => window.confirm(m), today = todayIs
           expenses={expenses.filter((e) => e.campaignId === editing.id)}
           onAddExpense={addExpense(editing.id)}
           onDeleteExpense={deleteExpense}
+          today={today}
+        />
+      )}
+      {drawer?.kind === 'operating' && (
+        <OperatingExpensesDrawer
+          expenses={expenses.filter((e) => e.campaignId === null)}
+          onAdd={addExpense(null)}
+          onDelete={deleteExpense}
+          onClose={() => setDrawer(null)}
           today={today}
         />
       )}
