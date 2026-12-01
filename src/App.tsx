@@ -2,7 +2,7 @@ import { useMemo, useState, useSyncExternalStore } from 'react';
 import { emptyDraft, toDraft, type CampaignDraft } from './domain/campaign';
 import { buildDashboard } from './domain/dashboard';
 import { EMPTY_FILTER, isFilterActive, type CampaignFilter } from './domain/filter';
-import { buildSampleCampaigns } from './data/sampleData';
+import { buildSampleCampaigns, buildSampleExpenses } from './data/sampleData';
 import type { CampaignStore } from './storage/campaignStore';
 import { CampaignDrawer } from './ui/CampaignDrawer';
 import { Dashboard } from './ui/Dashboard';
@@ -40,7 +40,7 @@ export function App({ store, confirm = (m) => window.confirm(m) }: AppProps) {
 
   const seedSample = () => {
     if (campaigns.length > 0 && !confirm('지금 데이터를 모두 지우고 샘플 데이터로 바꿀까요?')) return;
-    store.replaceAll(buildSampleCampaigns());
+    store.replaceAll(buildSampleCampaigns(), buildSampleExpenses());
   };
 
   const reset = () => {

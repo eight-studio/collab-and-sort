@@ -25,6 +25,9 @@ interface PersistedData extends StoreState {
   version: number;
 }
 
+/** 샘플 데이터처럼 협업 건과 지출을 함께 넣을 때 쓰는 입력. campaignIndex는 campaigns 배열 위치, null이면 운영비 */
+export type SeedExpenseInput = Omit<ExpenseInput, 'campaignId'> & { campaignIndex: number | null };
+
 export interface StoreOptions {
   now?: () => string;
   newId?: () => string;
@@ -113,6 +116,11 @@ export class CampaignStore {
     return this.state.expenses;
   }
 
+  /** campaignId가 null이면 일반 운영비 */
+  listExpensesByCampaign(campaignId: string | null): Expense[] {
+    return this.state.expenses.filter((e) => e.campaignId === campaignId);
+  }
+
   createExpense(input: ExpenseInput): Expense {
     validateExpense(input);
     this.assertCampaignExists(input.campaignId ?? null);
@@ -144,10 +152,26 @@ export class CampaignStore {
   }
 
   /** 상태 전체를 바꾼다 (샘플 데이터 넣기 등). 각 항목을 다시 검증한다 */
-  replaceAll(inputs: CampaignInput[]): Campaign[] {
+  replaceAll(inputs: CampaignInput[], expenseInputs: SeedExpenseInput[] = []): Campaign[] {
     const now = this.now();
     const campaigns = inputs.map((input) => ({ id: this.newId(), ...normalizeDraft(input), createdAt: now, updatedAt: now }));
-    this.commit({ campaigns, expenses: [] });
+    const expenses = expenseInputs.map(({ campaignIndex, ...input }): Expense => {
+      validateExpense(input);
+      if (campaignIndex !== null && !campaigns[campaignIndex]) {
+        throw new ValidationError(`campaignIndex: 존재하지 않는 협업 건 위치입니다 (${campaignIndex})`);
+      }
+      return {
+        id: this.newId(),
+        campaignId: campaignIndex === null ? null : campaigns[campaignIndex].id,
+        category: input.category ?? 'other',
+        amount: input.amount,
+        spentAt: input.spentAt,
+        memo: (input.memo ?? '').trim(),
+        createdAt: now,
+        updatedAt: now,
+      };
+    });
+    this.commit({ campaigns, expenses });
     return campaigns;
   }
 

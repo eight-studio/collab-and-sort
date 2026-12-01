@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ValidationError } from '../domain/campaign';
-import { buildSampleCampaigns } from '../data/sampleData';
+import { buildSampleCampaigns, buildSampleExpenses } from '../data/sampleData';
 import {
   CampaignStore,
   CORRUPT_BACKUP_KEY,
@@ -114,6 +114,49 @@ describe('영속성·초기화', () => {
     expect(recovered.listCampaigns()).toEqual([]);
     expect(storage.getItem(CORRUPT_BACKUP_KEY)).toBe('{not json');
     expect(storage.getItem(STORAGE_KEY)).toBeNull();
+  });
+});
+
+describe('지출 (#4)', () => {
+  it('협업 건별·운영비별로 나눠 조회한다', () => {
+    const a = store.createCampaign({ brandName: '테스트 A' });
+    const b = store.createCampaign({ brandName: '테스트 B' });
+    store.createExpense({ campaignId: a.id, amount: 100, spentAt: '2026-11-01' });
+    store.createExpense({ campaignId: b.id, amount: 200, spentAt: '2026-11-01' });
+    store.createExpense({ campaignId: null, amount: 300, spentAt: '2026-11-01' });
+    expect(store.listExpensesByCampaign(a.id).map((e) => e.amount)).toEqual([100]);
+    expect(store.listExpensesByCampaign(null).map((e) => e.amount)).toEqual([300]);
+  });
+
+  it('입금액·입금일·과세 구분을 저장하고 다시 열어도 유지된다', () => {
+    const c = store.createCampaign({ brandName: '테스트', rate: 500000 });
+    store.updateCampaign(c.id, {
+      brandName: '테스트',
+      rate: 500000,
+      paidAmount: 200000,
+      paidAt: '2026-11-20',
+      taxType: 'withholding',
+    });
+    expect(newStore().getCampaign(c.id)).toMatchObject({
+      paidAmount: 200000,
+      paidAt: '2026-11-20',
+      taxType: 'withholding',
+    });
+  });
+
+  it('샘플 데이터는 지출을 해당 협업 건과 운영비에 나눠 넣는다', () => {
+    const campaigns = store.replaceAll(buildSampleCampaigns(), buildSampleExpenses());
+    expect(store.listExpenses()).toHaveLength(buildSampleExpenses().length);
+    expect(store.listExpensesByCampaign(campaigns[0].id)).toHaveLength(1);
+    expect(store.listExpensesByCampaign(null)).toHaveLength(1);
+  });
+
+  it('샘플 지출의 협업 건 위치가 잘못되면 아무것도 바꾸지 않는다', () => {
+    store.createCampaign({ brandName: '기존' });
+    expect(() =>
+      store.replaceAll([{ brandName: 'x' }], [{ campaignIndex: 5, amount: 1, spentAt: '2026-11-01' }]),
+    ).toThrow(ValidationError);
+    expect(store.listCampaigns().map((c) => c.brandName)).toEqual(['기존']);
   });
 });
 
