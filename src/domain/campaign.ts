@@ -29,6 +29,17 @@ export const PLATFORM_LABELS: Record<Platform, string> = {
   tiktok: '틱톡',
 };
 
+/** 과세/정산 구분. 기록용 라벨이며 금액 계산에는 쓰지 않는다 */
+export const TAX_TYPES = ['unspecified', 'tax_invoice', 'withholding', 'other'] as const;
+export type TaxType = (typeof TAX_TYPES)[number];
+
+export const TAX_TYPE_LABELS: Record<TaxType, string> = {
+  unspecified: '미지정',
+  tax_invoice: '세금계산서 발행',
+  withholding: '3.3% 원천징수',
+  other: '기타',
+};
+
 /** 5단계 핵심 일정 */
 export const MILESTONE_KEYS = ['planning', 'draft', 'final', 'upload', 'payment'] as const;
 export type MilestoneKey = (typeof MILESTONE_KEYS)[number];
@@ -52,12 +63,14 @@ export type Milestones = Record<MilestoneKey, Milestone>;
 export interface Campaign {
   id: string;
   brandName: string;
+  /** 단가 = 합의 금액 */
   rate: number;
+  taxType: TaxType;
   secondaryUsage: boolean;
   platforms: Platform[];
   note: string;
   milestones: Milestones;
-  /** 실제 입금액·입금일 (#4 정산 기능에서 사용) */
+  /** 실제 입금액·입금일 */
   paidAmount: number;
   paidAt: string | null;
   createdAt: string;
@@ -156,6 +169,7 @@ export function emptyDraft(): CampaignDraft {
   return {
     brandName: '',
     rate: 0,
+    taxType: 'unspecified',
     secondaryUsage: false,
     platforms: [],
     note: '',
@@ -203,6 +217,7 @@ export function normalizeDraft(input: CampaignInput): CampaignDraft {
   const draft: CampaignDraft = {
     brandName: input.brandName.trim(),
     rate: input.rate ?? 0,
+    taxType: input.taxType ?? 'unspecified',
     secondaryUsage: input.secondaryUsage ?? false,
     platforms: PLATFORMS.filter((p) => input.platforms?.includes(p)),
     note: (input.note ?? '').trim(),
@@ -218,6 +233,7 @@ function validateDraft(draft: CampaignDraft, rawPlatforms?: readonly string[]): 
   if (draft.brandName === '') throw new ValidationError('brandName: 브랜드명을 입력해 주세요');
   const unknown = rawPlatforms?.find((p) => !PLATFORMS.includes(p as Platform));
   if (unknown !== undefined) throw new ValidationError(`platforms: 허용되지 않는 값입니다 (${unknown})`);
+  if (!TAX_TYPES.includes(draft.taxType)) throw new ValidationError(`taxType: 허용되지 않는 값입니다 (${draft.taxType})`);
   checkAmount('rate', draft.rate);
   checkAmount('paidAmount', draft.paidAmount);
   checkDate('paidAt', draft.paidAt);
