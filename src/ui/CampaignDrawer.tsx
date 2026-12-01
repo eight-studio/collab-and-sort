@@ -8,14 +8,21 @@ import {
   PLATFORM_LABELS,
   STATUSES,
   STATUS_LABELS,
+  TAX_TYPES,
+  TAX_TYPE_LABELS,
   ValidationError,
   type CampaignDraft,
+  type Expense,
+  type ExpenseInput,
   type Milestone,
   type MilestoneKey,
   type Platform,
   type Status,
+  type TaxType,
 } from '../domain/campaign';
-import { parseAmount } from './format';
+import { PAYMENT_STATUS_LABELS, settle, sumAmounts } from '../domain/settlement';
+import { ExpenseSection } from './ExpenseSection';
+import { formatWon, parseAmount } from './format';
 
 interface CampaignDrawerProps {
   /** 새 협업이면 null */
@@ -24,15 +31,32 @@ interface CampaignDrawerProps {
   onSave: (draft: CampaignDraft) => void;
   onDelete?: () => void;
   onClose: () => void;
+  /** 이 협업 건에 귀속된 지출 (신규면 빈 배열) */
+  expenses: Expense[];
+  /** 기존 건일 때만: 지출 추가·삭제는 저장 버튼과 상관없이 바로 반영 */
+  onAddExpense?: (input: ExpenseInput) => void;
+  onDeleteExpense?: (expense: Expense) => void;
+  today: string;
 }
 
 /** 브랜드 상세: 기본 정보 + 5단계 핵심 일정 입력·수정·조회 */
-export function CampaignDrawer({ campaignId, initial, onSave, onDelete, onClose }: CampaignDrawerProps) {
+export function CampaignDrawer({
+  campaignId,
+  initial,
+  onSave,
+  onDelete,
+  onClose,
+  expenses,
+  onAddExpense,
+  onDeleteExpense,
+  today,
+}: CampaignDrawerProps) {
   const [draft, setDraft] = useState<CampaignDraft>(initial);
   const [error, setError] = useState<string | null>(null);
   const firstFieldRef = useRef<HTMLInputElement>(null);
   const isNew = campaignId === null;
   const status = deriveStatus(draft.milestones);
+  const money = settle(draft.rate, draft.paidAmount, sumAmounts(expenses));
 
   useEffect(() => {
     firstFieldRef.current?.focus();
@@ -92,7 +116,7 @@ export function CampaignDrawer({ campaignId, initial, onSave, onDelete, onClose 
 
               <div className="field-row">
                 <label className="field">
-                  <span>단가 (원)</span>
+                  <span>단가 · 합의 금액 (원)</span>
                   <input
                     className="input num"
                     inputMode="numeric"
@@ -205,6 +229,79 @@ export function CampaignDrawer({ campaignId, initial, onSave, onDelete, onClose 
                   );
                 })}
               </ol>
+            </fieldset>
+
+            <fieldset className="field-group">
+              <legend>정산</legend>
+              <div className="field-row">
+                <label className="field">
+                  <span>과세/정산 구분</span>
+                  <select
+                    className="input"
+                    value={draft.taxType}
+                    onChange={(e) => set('taxType', e.target.value as TaxType)}
+                  >
+                    {TAX_TYPES.map((t) => (
+                      <option key={t} value={t}>
+                        {TAX_TYPE_LABELS[t]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="field">
+                  <span>입금일</span>
+                  <input
+                    type="date"
+                    className="input"
+                    value={draft.paidAt ?? ''}
+                    onChange={(e) => set('paidAt', e.target.value || null)}
+                  />
+                </label>
+              </div>
+              <label className="field">
+                <span>실입금액 (원)</span>
+                <input
+                  className="input num"
+                  inputMode="numeric"
+                  placeholder="입금 전이면 비워 두세요"
+                  value={draft.paidAmount === 0 ? '' : draft.paidAmount.toLocaleString('ko-KR')}
+                  onChange={(e) => set('paidAmount', parseAmount(e.target.value))}
+                />
+              </label>
+
+              <dl className="money-summary" aria-label="정산 요약">
+                <div>
+                  <dt>입금 상태</dt>
+                  <dd>
+                    <span className={`pay-pill pay-${money.status}`}>{PAYMENT_STATUS_LABELS[money.status]}</span>
+                  </dd>
+                </div>
+                <div>
+                  <dt>미입금 잔액</dt>
+                  <dd className={money.unpaid > 0 ? 'warn' : ''}>{formatWon(money.unpaid)}</dd>
+                </div>
+                <div>
+                  <dt>지출 합계</dt>
+                  <dd>{formatWon(money.expenses)}</dd>
+                </div>
+                <div>
+                  <dt>순수익 (입금 기준)</dt>
+                  <dd>{formatWon(money.net)}</dd>
+                </div>
+                <div>
+                  <dt>예상 순수익 (전액 입금 시)</dt>
+                  <dd>{formatWon(money.expectedNet)}</dd>
+                </div>
+              </dl>
+            </fieldset>
+
+            <fieldset className="field-group">
+              <legend>지출</legend>
+              {onAddExpense && onDeleteExpense ? (
+                <ExpenseSection expenses={expenses} onAdd={onAddExpense} onDelete={onDeleteExpense} today={today} />
+              ) : (
+                <p className="muted">협업을 저장한 뒤 지출을 추가할 수 있어요.</p>
+              )}
             </fieldset>
           </div>
 

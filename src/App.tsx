@@ -1,11 +1,19 @@
 import { useMemo, useState, useSyncExternalStore } from 'react';
-import { emptyDraft, toDraft, type CampaignDraft } from './domain/campaign';
+import {
+  emptyDraft,
+  EXPENSE_CATEGORY_LABELS,
+  toDraft,
+  type CampaignDraft,
+  type Expense,
+  type ExpenseInput,
+} from './domain/campaign';
 import { buildDashboard } from './domain/dashboard';
 import { EMPTY_FILTER, isFilterActive, type CampaignFilter } from './domain/filter';
 import { buildSampleCampaigns, buildSampleExpenses } from './data/sampleData';
 import type { CampaignStore } from './storage/campaignStore';
 import { CampaignDrawer } from './ui/CampaignDrawer';
 import { Dashboard } from './ui/Dashboard';
+import { formatWon, todayIso } from './ui/format';
 import { Header } from './ui/Header';
 
 /** 열린 상세 패널: 기존 협업(id) 또는 신규('new') */
@@ -15,16 +23,27 @@ interface AppProps {
   store: CampaignStore;
   /** 삭제·초기화 확인창. 테스트에서 바꿔 끼운다 */
   confirm?: (message: string) => boolean;
+  /** 오늘 'YYYY-MM-DD'. 지출일 기본값에 쓴다 */
+  today?: string;
 }
 
-export function App({ store, confirm = (m) => window.confirm(m) }: AppProps) {
-  const { campaigns } = useSyncExternalStore(store.subscribe, store.getState);
+export function App({ store, confirm = (m) => window.confirm(m), today = todayIso() }: AppProps) {
+  const { campaigns, expenses } = useSyncExternalStore(store.subscribe, store.getState);
   const [filter, setFilter] = useState<CampaignFilter>(EMPTY_FILTER);
   const [drawer, setDrawer] = useState<DrawerTarget>(null);
 
   const sections = useMemo(() => buildDashboard(campaigns, filter), [campaigns, filter]);
   const editing = drawer?.kind === 'edit' ? store.getCampaign(drawer.id) : undefined;
   const isFiltered = isFilterActive(filter);
+
+  const addExpense = (campaignId: string | null) => (input: ExpenseInput) =>
+    store.createExpense({ ...input, campaignId });
+
+  const deleteExpense = (expense: Expense) => {
+    const label = `${EXPENSE_CATEGORY_LABELS[expense.category]} ${formatWon(expense.amount)}`;
+    if (!confirm(`'${label}' 지출을 삭제할까요? 되돌릴 수 없습니다.`)) return;
+    store.deleteExpense(expense.id);
+  };
 
   const save = (draft: CampaignDraft) => {
     if (drawer?.kind === 'edit') store.updateCampaign(drawer.id, draft);
@@ -90,7 +109,14 @@ export function App({ store, confirm = (m) => window.confirm(m) }: AppProps) {
       </main>
 
       {drawer?.kind === 'new' && (
-        <CampaignDrawer campaignId={null} initial={emptyDraft()} onSave={save} onClose={() => setDrawer(null)} />
+        <CampaignDrawer
+          campaignId={null}
+          initial={emptyDraft()}
+          onSave={save}
+          onClose={() => setDrawer(null)}
+          expenses={[]}
+          today={today}
+        />
       )}
       {editing && (
         <CampaignDrawer
@@ -100,6 +126,10 @@ export function App({ store, confirm = (m) => window.confirm(m) }: AppProps) {
           onSave={save}
           onDelete={() => remove(editing.id, editing.brandName)}
           onClose={() => setDrawer(null)}
+          expenses={expenses.filter((e) => e.campaignId === editing.id)}
+          onAddExpense={addExpense(editing.id)}
+          onDeleteExpense={deleteExpense}
+          today={today}
         />
       )}
     </div>
