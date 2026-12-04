@@ -399,3 +399,80 @@ describe('오늘 요약 (#5 완료 조건)', () => {
     expect(card('미입금 금액')).toHaveTextContent('400,000원');
   });
 });
+
+describe('정산 확인 (#6 완료 조건)', () => {
+  const TODAY = '2026-12-05';
+  const checks = () => screen.getByRole('region', { name: '정산 확인' });
+  const doneBeforeUpload = { planning: { done: true }, draft: { done: true }, final: { done: true } };
+
+  it('업로드 완료로 바꾸면 대금 지급일이 다음 달 말일로 채워지고 정산 확인 항목이 생긴다', async () => {
+    store.createCampaign({ brandName: '브랜드 가', rate: 100000, milestones: { ...doneBeforeUpload, upload: { date: '2026-12-04' } } });
+    render(<App store={store} today={TODAY} />);
+    expect(within(checks()).getByText('정산을 기다리는 협업이 없어요.')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: '브랜드 가' }));
+    const drawer = screen.getByRole('dialog');
+    await userEvent.click(within(drawer).getByLabelText('업로드 일자 완료'));
+    expect(within(drawer).getByLabelText('대금 지급 날짜')).toHaveValue('2027-01-31');
+    expect(within(drawer).getByRole('status')).toHaveTextContent('대금 지급일을 1/31');
+    await userEvent.click(within(drawer).getByRole('button', { name: '저장' }));
+
+    const row = within(checks()).getByRole('button', { name: '브랜드 가 상세 열기' }).closest('li')!;
+    expect(row).toHaveTextContent('D-57');
+    expect(row).toHaveTextContent('미입금 100,000원');
+    expect(cell(rowOf('브랜드 가'), '대금 지급일')).toHaveTextContent('1/31');
+  });
+
+  it('대금 지급일이 지난 미입금 건은 강조되고, 입금 처리하면 정산 완료로 바뀐다', async () => {
+    store.createCampaign({
+      brandName: '브랜드 나',
+      rate: 200000,
+      milestones: { ...doneBeforeUpload, upload: { done: true, date: '2026-11-10' }, payment: { date: '2026-11-30' } },
+    });
+    render(<App store={store} today={TODAY} />);
+    const row = within(checks()).getByRole('button', { name: '브랜드 나 상세 열기' }).closest('li')!;
+    expect(row).toHaveClass('is-due');
+    expect(row).toHaveTextContent('5일 지남');
+    expect(checks()).toHaveTextContent('확인 필요 1건');
+
+    await userEvent.click(within(checks()).getByRole('button', { name: '브랜드 나 입금 처리' }));
+    const form = within(checks()).getByRole('form', { name: '브랜드 나 입금 처리' });
+    expect(within(form).getByLabelText('실입금액 합계 (원)')).toHaveValue('200,000');
+    expect(within(form).getByLabelText('입금일')).toHaveValue(TODAY);
+    await userEvent.click(within(form).getByRole('button', { name: '정산 완료 처리' }));
+
+    expect(within(checks()).getByText('정산을 기다리는 협업이 없어요.')).toBeInTheDocument();
+    expect(cell(rowOf('브랜드 나'), '진행상태')).toHaveTextContent('정산 완료');
+    expect(within(screen.getByRole('region', { name: '정산 완료' })).getByRole('button', { name: '브랜드 나' })).toBeInTheDocument();
+    expect(store.getCampaign(store.listCampaigns()[0].id)).toMatchObject({ paidAmount: 200000, paidAt: TODAY });
+  });
+
+  it('합의 금액보다 적게 입금하면 부분 입금으로 기록되고 목록에 남는다', async () => {
+    store.createCampaign({
+      brandName: '브랜드 다',
+      rate: 200000,
+      milestones: { ...doneBeforeUpload, upload: { done: true, date: '2026-11-10' }, payment: { date: '2026-11-30' } },
+    });
+    render(<App store={store} today={TODAY} />);
+    await userEvent.click(within(checks()).getByRole('button', { name: '브랜드 다 입금 처리' }));
+    const form = within(checks()).getByRole('form', { name: '브랜드 다 입금 처리' });
+    const amount = within(form).getByLabelText('실입금액 합계 (원)');
+    await userEvent.clear(amount);
+    await userEvent.type(amount, '80000');
+    expect(form).toHaveTextContent('부분 입금으로 기록돼요');
+    await userEvent.click(within(form).getByRole('button', { name: '부분 입금 기록' }));
+
+    const row = within(checks()).getByRole('button', { name: '브랜드 다 상세 열기' }).closest('li')!;
+    expect(row).toHaveTextContent('부분 입금 · 잔액 120,000원');
+    expect(cell(rowOf('브랜드 다'), '진행상태')).toHaveTextContent('업로드 완료');
+  });
+
+  it('상세에서 대금 지급만 완료로 체크하고 미입금이 남으면 안내한다', async () => {
+    store.createCampaign({ brandName: '브랜드 라', rate: 100000, milestones: { ...doneBeforeUpload, upload: { done: true } } });
+    render(<App store={store} today={TODAY} />);
+    await userEvent.click(screen.getByRole('button', { name: '브랜드 라' }));
+    const drawer = screen.getByRole('dialog');
+    await userEvent.click(within(drawer).getByLabelText('대금 지급 완료'));
+    expect(within(drawer).getByRole('note')).toHaveTextContent('미입금 잔액이 100,000원 남아 있어요');
+  });
+});
