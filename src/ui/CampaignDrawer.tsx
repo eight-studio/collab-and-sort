@@ -16,13 +16,15 @@ import {
   type ExpenseInput,
   type Milestone,
   type MilestoneKey,
+  type Milestones,
   type Platform,
   type Status,
   type TaxType,
 } from '../domain/campaign';
 import { PAYMENT_STATUS_LABELS, settle, sumAmounts } from '../domain/settlement';
+import { fillPaymentDateOnUpload } from '../domain/settlementCheck';
 import { ExpenseSection } from './ExpenseSection';
-import { formatWon, parseAmount } from './format';
+import { formatDate, formatWon, parseAmount } from './format';
 
 interface CampaignDrawerProps {
   /** 새 협업이면 null */
@@ -53,6 +55,8 @@ export function CampaignDrawer({
 }: CampaignDrawerProps) {
   const [draft, setDraft] = useState<CampaignDraft>(initial);
   const [error, setError] = useState<string | null>(null);
+  /** 업로드 완료로 대금 지급일을 자동으로 채웠으면 그 날짜 */
+  const [autoPaymentDate, setAutoPaymentDate] = useState<string | null>(null);
   const firstFieldRef = useRef<HTMLInputElement>(null);
   const isNew = campaignId === null;
   const status = deriveStatus(draft.milestones);
@@ -70,13 +74,20 @@ export function CampaignDrawer({
   const set = <K extends keyof CampaignDraft>(key: K, value: CampaignDraft[K]) =>
     setDraft((d) => ({ ...d, [key]: value }));
 
+  /** 일정을 바꾼다. 업로드가 완료로 바뀌고 대금 지급일이 비어 있으면 기본 지급일을 채운다 */
+  const updateMilestones = (next: Milestones) => {
+    const filled = fillPaymentDateOnUpload(draft.milestones, next, today);
+    if (filled !== next) setAutoPaymentDate(filled.payment.date);
+    set('milestones', filled);
+  };
+
   const setMilestone = (key: MilestoneKey, patch: Partial<Milestone>) =>
-    setDraft((d) => ({ ...d, milestones: { ...d.milestones, [key]: { ...d.milestones[key], ...patch } } }));
+    updateMilestones({ ...draft.milestones, [key]: { ...draft.milestones[key], ...patch } });
 
   const togglePlatform = (p: Platform) =>
     set('platforms', draft.platforms.includes(p) ? draft.platforms.filter((x) => x !== p) : [...draft.platforms, p]);
 
-  const changeStatus = (next: Status) => set('milestones', milestonesForStatus(draft.milestones, next));
+  const changeStatus = (next: Status) => updateMilestones(milestonesForStatus(draft.milestones, next));
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -229,6 +240,11 @@ export function CampaignDrawer({
                   );
                 })}
               </ol>
+              {autoPaymentDate !== null && draft.milestones.payment.date === autoPaymentDate && (
+                <p className="muted payment-auto" role="status">
+                  업로드 완료로 대금 지급일을 {formatDate(autoPaymentDate)}(다음 달 말일)로 채웠어요. 정산 확인 목록에서 챙길 수 있어요.
+                </p>
+              )}
             </fieldset>
 
             <fieldset className="field-group">
@@ -269,6 +285,11 @@ export function CampaignDrawer({
                 />
               </label>
 
+              {draft.milestones.payment.done && money.unpaid > 0 && (
+                <p className="payment-warn" role="note">
+                  대금 지급을 완료로 체크했지만 미입금 잔액이 {formatWon(money.unpaid)} 남아 있어요. 실입금액을 확인해 주세요.
+                </p>
+              )}
               <dl className="money-summary" aria-label="정산 요약">
                 <div>
                   <dt>입금 상태</dt>
