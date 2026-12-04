@@ -324,3 +324,78 @@ describe('정산 (#4 완료 조건)', () => {
     expect(card('순수익')).toHaveTextContent('170,000원');
   });
 });
+
+describe('오늘 요약 (#5 완료 조건)', () => {
+  const TODAY = '2026-12-03'; // 목요일
+  const overview = () => screen.getByRole('region', { name: '오늘 요약' });
+  const card = (label: string) => within(overview()).getByText(label).closest('.card') as HTMLElement;
+  const urgent = () => within(overview()).getByRole('group', { name: '마감 임박' });
+  const overdue = () => within(overview()).getByRole('group', { name: '입금 지연' });
+
+  beforeEach(() => {
+    store.createCampaign({
+      brandName: '브랜드 가',
+      rate: 300000,
+      milestones: { draft: { date: '2026-12-04' }, upload: { date: '2026-12-20' } },
+    });
+    store.createCampaign({
+      brandName: '브랜드 나',
+      rate: 200000,
+      paidAmount: 50000,
+      paidAt: '2026-12-01',
+      milestones: {
+        planning: { done: true },
+        draft: { done: true },
+        final: { done: true },
+        upload: { done: true, date: '2026-11-20' },
+        payment: { date: '2026-11-28' },
+      },
+    });
+    store.createCampaign({ brandName: '브랜드 다', rate: 100000, milestones: { final: { date: '2026-12-15' } } });
+  });
+
+  it('상단 카드에 이번 달 확정·입금 수익, 미입금 금액, 이번 주 마감이 보인다', () => {
+    render(<App store={store} today={TODAY} />);
+    expect(card('12월 확정 수익')).toHaveTextContent('300,000원');
+    expect(card('12월 확정 수익')).toHaveTextContent('1건');
+    expect(card('12월 입금')).toHaveTextContent('50,000원');
+    expect(card('미입금 금액')).toHaveTextContent('550,000원');
+    expect(card('미입금 금액')).toHaveTextContent('3건');
+    expect(card('이번 주 마감')).toHaveTextContent('1건');
+  });
+
+  it('마감 임박과 입금 지연 건이 하이라이트된다', () => {
+    render(<App store={store} today={TODAY} />);
+    const urgentItem = within(urgent()).getByRole('button', { name: /브랜드 가/ });
+    expect(urgentItem).toHaveTextContent('내일');
+    expect(urgentItem).toHaveTextContent('초안 제작');
+    expect(within(urgent()).queryByRole('button', { name: /브랜드 다/ })).not.toBeInTheDocument();
+
+    const overdueItem = within(overdue()).getByRole('button', { name: /브랜드 나/ });
+    expect(overdueItem).toHaveTextContent('5일 지남');
+    expect(overdueItem).toHaveTextContent('150,000원');
+  });
+
+  it('하이라이트를 누르면 상세가 열리고, 처리하면 하이라이트에서 빠진다', async () => {
+    render(<App store={store} today={TODAY} />);
+    await userEvent.click(within(urgent()).getByRole('button', { name: /브랜드 가/ }));
+    const drawer = screen.getByRole('dialog');
+    expect(within(drawer).getByRole('heading', { name: '브랜드 가' })).toBeInTheDocument();
+
+    await userEvent.click(within(drawer).getByRole('checkbox', { name: /초안 제작/ }));
+    await userEvent.click(within(drawer).getByRole('button', { name: '저장' }));
+    expect(within(urgent()).getByText('급한 일정이 없어요.')).toBeInTheDocument();
+    expect(card('이번 주 마감')).toHaveTextContent('0건');
+  });
+
+  it('입금액을 다 채우면 입금 지연에서 빠진다', async () => {
+    render(<App store={store} today={TODAY} />);
+    await userEvent.click(within(overdue()).getByRole('button', { name: /브랜드 나/ }));
+    const amount = within(screen.getByRole('dialog')).getByLabelText('실입금액 (원)');
+    await userEvent.clear(amount);
+    await userEvent.type(amount, '200000');
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '저장' }));
+    expect(within(overdue()).getByText('지연된 입금이 없어요.')).toBeInTheDocument();
+    expect(card('미입금 금액')).toHaveTextContent('400,000원');
+  });
+});
