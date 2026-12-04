@@ -17,7 +17,7 @@ export const STATUS_LABELS: Record<Status, string> = {
   final: '최종본 제작',
   upload_waiting: '업로드 대기',
   uploaded: '업로드 완료',
-  paid: '지급 완료',
+  paid: '정산 완료',
 };
 
 export const PLATFORMS = ['instagram', 'youtube', 'tiktok'] as const;
@@ -127,7 +127,7 @@ export class ValidationError extends Error {
 /**
  * 진행상태 = 아직 끝나지 않은 첫 마일스톤에 해당하는 단계.
  * 기획안·초안·최종본이 끝나면 '업로드 대기', 업로드가 끝나면 '업로드 완료',
- * 대금 지급까지 끝나면 '지급 완료'.
+ * 대금 지급까지 끝나면 '정산 완료'.
  */
 export function deriveStatus(milestones: Milestones): Status {
   const firstOpen = MILESTONE_KEYS.findIndex((key) => !milestones[key].done);

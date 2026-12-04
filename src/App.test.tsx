@@ -52,10 +52,10 @@ describe('대시보드 구조', () => {
     });
   });
 
-  it('진행 중·지급 완료 섹션 안에 월별 그룹과 요약 바가 있다', () => {
+  it('진행 중·정산 완료 섹션 안에 월별 그룹과 요약 바가 있다', () => {
     render(<App store={store} />);
     const active = screen.getByRole('region', { name: '진행 중' });
-    const paid = screen.getByRole('region', { name: '지급 완료' });
+    const paid = screen.getByRole('region', { name: '정산 완료' });
 
     expect(within(active).getByRole('button', { name: /2026년 12월/ })).toBeInTheDocument();
     const summary = within(active).getByLabelText('2026년 12월 요약');
@@ -103,7 +103,7 @@ describe('대시보드 구조', () => {
     expect(screen.getByRole('button', { name: '브랜드 나' })).toBeInTheDocument();
 
     await userEvent.clear(screen.getByLabelText('검색'));
-    await userEvent.selectOptions(screen.getByLabelText('진행상태 필터'), '지급 완료');
+    await userEvent.selectOptions(screen.getByLabelText('진행상태 필터'), '정산 완료');
     expect(screen.queryByRole('button', { name: '브랜드 가' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: '브랜드 다' })).toBeInTheDocument();
   });

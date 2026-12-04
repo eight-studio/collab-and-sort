@@ -48,11 +48,11 @@ describe('섹션', () => {
   const b = make({ brandName: '베타', status: 'paid', upload: '2026-10-01' });
   const c = make({ brandName: '감마', status: 'uploaded', upload: '2026-11-01' });
 
-  it('지급 완료 건은 지급 완료 섹션, 나머지는 진행 중 섹션에 들어간다', () => {
+  it('정산 완료 건은 정산 완료 섹션, 나머지는 진행 중 섹션에 들어간다', () => {
     const [active, paid] = buildDashboard([a, b, c], { query: '', status: null });
     expect(active.label).toBe('진행 중');
     expect(active.groups.flatMap((g) => g.campaigns.map((x) => x.brandName))).toEqual(['감마', '알파']);
-    expect(paid.label).toBe('지급 완료');
+    expect(paid.label).toBe('정산 완료');
     expect(paid.groups.flatMap((g) => g.campaigns.map((x) => x.brandName))).toEqual(['베타']);
   });
 });

@@ -6,7 +6,7 @@ export type DashboardSection = (typeof DASHBOARD_SECTIONS)[number];
 
 export const DASHBOARD_SECTION_LABELS: Record<DashboardSection, string> = {
   active: '진행 중',
-  paid: '지급 완료',
+  paid: '정산 완료',
 };
 
 export interface MonthGroup {
@@ -44,7 +44,7 @@ export function monthLabel(key: string): string {
 
 /**
  * 업로드 예정일 기준 월별 그룹.
- * 진행 중 섹션은 가까운 달부터(오름차순), 지급 완료 섹션은 최근 달부터(내림차순).
+ * 진행 중 섹션은 가까운 달부터(오름차순), 정산 완료 섹션은 최근 달부터(내림차순).
  * 날짜 미정 그룹은 항상 맨 뒤.
  */
 export function groupByMonth(campaigns: Campaign[], order: 'asc' | 'desc'): MonthGroup[] {
