@@ -49,7 +49,7 @@ export function buildSampleCampaigns(today: Date = new Date()): CampaignInput[] 
         draft: { date: d(-14), done: true, memo: '' },
         final: { date: d(-9), done: true, memo: '' },
         upload: { date: d(-5), done: true, memo: '' },
-        payment: { date: d(25), done: false, memo: '입금 확인 예정' },
+        payment: { date: d(-3), done: false, memo: '잔금 입금 대기' },
       },
     },
     {
