@@ -9,6 +9,7 @@ import {
 } from './domain/campaign';
 import { buildDashboard } from './domain/dashboard';
 import { EMPTY_FILTER, isFilterActive, type CampaignFilter } from './domain/filter';
+import { buildOverview } from './domain/overview';
 import { settlementTotals } from './domain/settlement';
 import { buildSampleCampaigns, buildSampleExpenses } from './data/sampleData';
 import type { CampaignStore } from './storage/campaignStore';
@@ -18,6 +19,7 @@ import { formatWon, todayIso } from './ui/format';
 import { Header } from './ui/Header';
 import { OperatingExpensesDrawer } from './ui/OperatingExpensesDrawer';
 import { SettlementSummary } from './ui/SettlementSummary';
+import { TodayOverview } from './ui/TodayOverview';
 
 /** 열린 패널: 기존 협업(id), 신규, 운영비 */
 type DrawerTarget = { kind: 'edit'; id: string } | { kind: 'new' } | { kind: 'operating' } | null;
@@ -26,7 +28,7 @@ interface AppProps {
   store: CampaignStore;
   /** 삭제·초기화 확인창. 테스트에서 바꿔 끼운다 */
   confirm?: (message: string) => boolean;
-  /** 오늘 'YYYY-MM-DD'. 지출일 기본값에 쓴다 */
+  /** 오늘 'YYYY-MM-DD'. 상단 요약·마감 임박 계산과 지출일 기본값에 쓴다 */
   today?: string;
 }
 
@@ -39,6 +41,7 @@ export function App({ store, confirm = (m) => window.confirm(m), today = todayIs
   const editing = drawer?.kind === 'edit' ? store.getCampaign(drawer.id) : undefined;
   const isFiltered = isFilterActive(filter);
   const totals = useMemo(() => settlementTotals(campaigns, expenses), [campaigns, expenses]);
+  const overview = useMemo(() => buildOverview(campaigns, today), [campaigns, today]);
 
   const addExpense = (campaignId: string | null) => (input: ExpenseInput) =>
     store.createExpense({ ...input, campaignId });
@@ -104,6 +107,7 @@ export function App({ store, confirm = (m) => window.confirm(m), today = todayIs
           </div>
         ) : (
           <>
+            <TodayOverview overview={overview} today={today} onOpen={(id) => setDrawer({ kind: 'edit', id })} />
             <SettlementSummary totals={totals} onOpenOperating={() => setDrawer({ kind: 'operating' })} />
             {isFiltered && sections.every((s) => s.count === 0) && (
               <p className="notice">검색·필터 조건에 맞는 협업이 없습니다.</p>
