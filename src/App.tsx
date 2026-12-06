@@ -11,6 +11,7 @@ import { buildDashboard } from './domain/dashboard';
 import { EMPTY_FILTER, isFilterActive, type CampaignFilter } from './domain/filter';
 import { buildOverview } from './domain/overview';
 import { settlementTotals } from './domain/settlement';
+import { buildSettlementChecks, recordPayment, type PaymentRecord } from './domain/settlementCheck';
 import { buildSampleCampaigns, buildSampleExpenses } from './data/sampleData';
 import type { CampaignStore } from './storage/campaignStore';
 import { CampaignDrawer } from './ui/CampaignDrawer';
@@ -18,6 +19,7 @@ import { Dashboard } from './ui/Dashboard';
 import { formatWon, todayIso } from './ui/format';
 import { Header } from './ui/Header';
 import { OperatingExpensesDrawer } from './ui/OperatingExpensesDrawer';
+import { SettlementChecks } from './ui/SettlementChecks';
 import { SettlementSummary } from './ui/SettlementSummary';
 import { TodayOverview } from './ui/TodayOverview';
 
@@ -28,7 +30,7 @@ interface AppProps {
   store: CampaignStore;
   /** 삭제·초기화 확인창. 테스트에서 바꿔 끼운다 */
   confirm?: (message: string) => boolean;
-  /** 오늘 'YYYY-MM-DD'. 상단 요약·마감 임박 계산과 지출일 기본값에 쓴다 */
+  /** 오늘 'YYYY-MM-DD'. 상단 요약·마감 임박·정산 확인 계산과 입금일·지출일 기본값에 쓴다 */
   today?: string;
 }
 
@@ -42,6 +44,7 @@ export function App({ store, confirm = (m) => window.confirm(m), today = todayIs
   const isFiltered = isFilterActive(filter);
   const totals = useMemo(() => settlementTotals(campaigns, expenses), [campaigns, expenses]);
   const overview = useMemo(() => buildOverview(campaigns, today), [campaigns, today]);
+  const checks = useMemo(() => buildSettlementChecks(campaigns, today), [campaigns, today]);
 
   const addExpense = (campaignId: string | null) => (input: ExpenseInput) =>
     store.createExpense({ ...input, campaignId });
@@ -56,6 +59,13 @@ export function App({ store, confirm = (m) => window.confirm(m), today = todayIs
     if (drawer?.kind === 'edit') store.updateCampaign(drawer.id, draft);
     else store.createCampaign(draft);
     setDrawer(null);
+  };
+
+  /** 정산 확인 목록의 입금 처리: 실입금액·입금일 기록, 전액이면 정산 완료 */
+  const recordPaymentFor = (id: string, record: PaymentRecord) => {
+    const current = store.getCampaign(id);
+    if (!current) return;
+    store.updateCampaign(id, { ...toDraft(current), ...recordPayment(current, record) });
   };
 
   const remove = (id: string, name: string) => {
@@ -108,6 +118,12 @@ export function App({ store, confirm = (m) => window.confirm(m), today = todayIs
         ) : (
           <>
             <TodayOverview overview={overview} today={today} onOpen={(id) => setDrawer({ kind: 'edit', id })} />
+            <SettlementChecks
+              checks={checks}
+              today={today}
+              onOpen={(id) => setDrawer({ kind: 'edit', id })}
+              onRecord={recordPaymentFor}
+            />
             <SettlementSummary totals={totals} onOpenOperating={() => setDrawer({ kind: 'operating' })} />
             {isFiltered && sections.every((s) => s.count === 0) && (
               <p className="notice">검색·필터 조건에 맞는 협업이 없습니다.</p>

@@ -8,7 +8,7 @@ interface DashboardProps {
   onOpen: (id: string) => void;
 }
 
-/** 섹션(진행 중·지급 완료) → 월별 그룹 → 협업 표 + 요약 바 */
+/** 섹션(진행 중·정산 완료) → 월별 그룹 → 협업 표 + 요약 바 */
 export function Dashboard({ sections, onOpen }: DashboardProps) {
   return (
     <div className="sections">

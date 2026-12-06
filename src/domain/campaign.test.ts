@@ -27,7 +27,7 @@ describe('상수', () => {
       '최종본 제작',
       '업로드 대기',
       '업로드 완료',
-      '지급 완료',
+      '정산 완료',
     ]);
     expect(MILESTONE_KEYS.map((k) => MILESTONE_LABELS[k])).toEqual([
       '기획안 작성',
