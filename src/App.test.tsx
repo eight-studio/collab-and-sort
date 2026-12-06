@@ -476,3 +476,81 @@ describe('정산 확인 (#6 완료 조건)', () => {
     expect(within(drawer).getByRole('note')).toHaveTextContent('미입금 잔액이 100,000원 남아 있어요');
   });
 });
+
+describe('필터 조합과 CSV 내보내기 (#7 완료 조건)', () => {
+  const TODAY = '2026-12-07';
+  const done4 = { planning: { done: true }, draft: { done: true }, final: { done: true }, upload: { done: true } };
+
+  beforeEach(() => {
+    store.createCampaign({
+      brandName: '브랜드 가',
+      rate: 300000,
+      paidAmount: 300000,
+      formats: ['reels'],
+      platforms: ['instagram'],
+      milestones: { ...done4, upload: { done: true, date: '2026-11-10' }, payment: { done: true, date: '2026-11-30' } },
+    });
+    store.createCampaign({
+      brandName: '브랜드 나',
+      rate: 200000,
+      paidAmount: 50000,
+      formats: ['reels', 'shorts'],
+      note: '잔금, 확인 필요',
+      milestones: { ...done4, upload: { done: true, date: '2026-12-01' } },
+    });
+    store.createCampaign({ brandName: '브랜드 다', rate: 100000, formats: ['tiktok'], milestones: { upload: { date: '2026-12-20' } } });
+  });
+
+  const visibleBrands = () =>
+    screen.queryAllByRole('button', { name: /^브랜드 [가-힣]$/ }).map((b) => b.textContent);
+
+  it('콘텐츠 형식·진행상태·정산 상태 필터를 조합하면 모두 맞는 협업만 남는다', async () => {
+    render(<App store={store} today={TODAY} />);
+    expect(screen.getByText('전체 협업 3건')).toBeInTheDocument();
+
+    await userEvent.selectOptions(screen.getByLabelText('콘텐츠 형식 필터'), '릴스');
+    expect(visibleBrands()).toEqual(['브랜드 나', '브랜드 가']);
+    expect(screen.getByText('조건에 맞는 협업 2건')).toBeInTheDocument();
+
+    await userEvent.selectOptions(screen.getByLabelText('정산 상태 필터'), '부분 입금');
+    expect(visibleBrands()).toEqual(['브랜드 나']);
+
+    await userEvent.selectOptions(screen.getByLabelText('진행상태 필터'), '정산 완료');
+    expect(visibleBrands()).toEqual([]);
+    expect(screen.getByText('검색·필터 조건에 맞는 협업이 없습니다.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'CSV 내보내기' })).toBeDisabled();
+
+    await userEvent.click(screen.getByRole('button', { name: '조건 초기화' }));
+    expect(screen.getByText('전체 협업 3건')).toBeInTheDocument();
+  });
+
+  it('지금 조건에 맞는 협업만 UTF-8(BOM) CSV 파일로 내려받는다', async () => {
+    const download = vi.fn();
+    render(<App store={store} today={TODAY} download={download} />);
+    await userEvent.selectOptions(screen.getByLabelText('콘텐츠 형식 필터'), '릴스');
+    await userEvent.click(screen.getByRole('button', { name: 'CSV 내보내기' }));
+
+    expect(download).toHaveBeenCalledTimes(1);
+    const [fileName, content] = download.mock.calls[0] as [string, string];
+    expect(fileName).toBe('collab-and-sort_2026-12-07.csv');
+    expect(content.startsWith('﻿브랜드,진행상태,콘텐츠 형식,')).toBe(true);
+    const lines = content.slice(1).split('\r\n');
+    expect(lines).toHaveLength(4); // 머리글 + 2건 + 마지막 빈 줄
+    expect(lines[1]).toMatch(/^브랜드 가,정산 완료,릴스,인스타,/);
+    expect(lines[2]).toMatch(/^브랜드 나,업로드 완료,릴스 \/ 쇼츠,/);
+    expect(lines[2]).toContain(',200000,50000,,150000,부분 입금,');
+    expect(lines[2].endsWith(',"잔금, 확인 필요"')).toBe(true);
+    expect(content).not.toContain('브랜드 다');
+  });
+
+  it('상세 패널에서 콘텐츠 형식을 고르고 저장하면 필터에 반영된다', async () => {
+    render(<App store={store} today={TODAY} />);
+    await userEvent.click(screen.getByRole('button', { name: '브랜드 다' }));
+    const drawer = screen.getByRole('dialog');
+    await userEvent.click(within(drawer).getByRole('button', { name: '롱폼' }));
+    await userEvent.click(within(drawer).getByRole('button', { name: '저장' }));
+
+    await userEvent.selectOptions(screen.getByLabelText('콘텐츠 형식 필터'), '롱폼');
+    expect(visibleBrands()).toEqual(['브랜드 다']);
+  });
+});
