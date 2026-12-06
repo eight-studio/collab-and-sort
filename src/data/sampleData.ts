@@ -26,6 +26,7 @@ export function buildSampleCampaigns(today: Date = new Date()): CampaignInput[] 
       taxType: 'tax_invoice',
       secondaryUsage: false,
       platforms: ['instagram'],
+      formats: ['reels'],
       note: '예시 메모',
       milestones: {
         planning: { date: d(-3), done: true, memo: '' },
@@ -43,6 +44,7 @@ export function buildSampleCampaigns(today: Date = new Date()): CampaignInput[] 
       paidAt: d(-2),
       secondaryUsage: true,
       platforms: ['instagram', 'youtube', 'tiktok'],
+      formats: ['reels', 'shorts', 'tiktok'],
       note: '2차 활용 기간 확인 필요',
       milestones: {
         planning: { date: d(-20), done: true, memo: '' },
@@ -60,6 +62,7 @@ export function buildSampleCampaigns(today: Date = new Date()): CampaignInput[] 
       paidAt: d(-5),
       secondaryUsage: false,
       platforms: ['youtube'],
+      formats: ['longform'],
       note: '',
       milestones: {
         planning: { date: d(-50), done: true, memo: '' },
