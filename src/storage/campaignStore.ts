@@ -14,7 +14,7 @@ export type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 export const STORAGE_KEY = 'collab-and-sort:data';
 /** 저장된 JSON을 읽지 못했을 때 원본을 옮겨 두는 키 */
 export const CORRUPT_BACKUP_KEY = 'collab-and-sort:data:corrupt-backup';
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
 export interface StoreState {
   campaigns: Campaign[];
@@ -24,6 +24,9 @@ export interface StoreState {
 interface PersistedData extends StoreState {
   version: number;
 }
+
+/** 샘플 데이터처럼 협업 건과 지출을 함께 넣을 때 쓰는 입력. campaignIndex는 campaigns 배열 위치, null이면 운영비 */
+export type SeedExpenseInput = Omit<ExpenseInput, 'campaignId'> & { campaignIndex: number | null };
 
 export interface StoreOptions {
   now?: () => string;
@@ -113,6 +116,11 @@ export class CampaignStore {
     return this.state.expenses;
   }
 
+  /** campaignId가 null이면 일반 운영비 */
+  listExpensesByCampaign(campaignId: string | null): Expense[] {
+    return this.state.expenses.filter((e) => e.campaignId === campaignId);
+  }
+
   createExpense(input: ExpenseInput): Expense {
     validateExpense(input);
     this.assertCampaignExists(input.campaignId ?? null);
@@ -144,10 +152,26 @@ export class CampaignStore {
   }
 
   /** 상태 전체를 바꾼다 (샘플 데이터 넣기 등). 각 항목을 다시 검증한다 */
-  replaceAll(inputs: CampaignInput[]): Campaign[] {
+  replaceAll(inputs: CampaignInput[], expenseInputs: SeedExpenseInput[] = []): Campaign[] {
     const now = this.now();
     const campaigns = inputs.map((input) => ({ id: this.newId(), ...normalizeDraft(input), createdAt: now, updatedAt: now }));
-    this.commit({ campaigns, expenses: [] });
+    const expenses = expenseInputs.map(({ campaignIndex, ...input }): Expense => {
+      validateExpense(input);
+      if (campaignIndex !== null && !campaigns[campaignIndex]) {
+        throw new ValidationError(`campaignIndex: 존재하지 않는 협업 건 위치입니다 (${campaignIndex})`);
+      }
+      return {
+        id: this.newId(),
+        campaignId: campaignIndex === null ? null : campaigns[campaignIndex].id,
+        category: input.category ?? 'other',
+        amount: input.amount,
+        spentAt: input.spentAt,
+        memo: (input.memo ?? '').trim(),
+        createdAt: now,
+        updatedAt: now,
+      };
+    });
+    this.commit({ campaigns, expenses });
     return campaigns;
   }
 
@@ -170,10 +194,7 @@ export class CampaignStore {
     const raw = this.storage.getItem(STORAGE_KEY);
     if (raw === null) return { state: EMPTY_STATE, corrupted: false };
     try {
-      const data = JSON.parse(raw) as Partial<PersistedData>;
-      if (data.version !== SCHEMA_VERSION || !Array.isArray(data.campaigns) || !Array.isArray(data.expenses)) {
-        throw new Error('unknown format');
-      }
+      const data = migrate(JSON.parse(raw) as Partial<PersistedData>);
       return { state: { campaigns: data.campaigns, expenses: data.expenses }, corrupted: false };
     } catch {
       // 읽을 수 없는 데이터는 지우지 않고 따로 옮겨 둔 뒤 빈 상태로 시작한다
@@ -182,6 +203,22 @@ export class CampaignStore {
       return { state: EMPTY_STATE, corrupted: true };
     }
   }
+}
+
+/**
+ * 이전 버전 저장 데이터를 현재 형식으로 바꾼다. 모르는 형식이면 예외.
+ * - v1 → v2: 협업 건에 과세/정산 구분(taxType) 추가, 기본값 '미지정'
+ */
+export function migrate(data: Partial<PersistedData>): PersistedData {
+  if (!Array.isArray(data.campaigns) || !Array.isArray(data.expenses)) throw new Error('unknown format');
+  let { version } = data;
+  let campaigns = data.campaigns;
+  if (version === 1) {
+    campaigns = campaigns.map((c) => ({ ...c, taxType: c.taxType ?? 'unspecified' }));
+    version = 2;
+  }
+  if (version !== SCHEMA_VERSION) throw new Error('unknown version');
+  return { version, campaigns, expenses: data.expenses };
 }
 
 /** 테스트·서버 렌더링용 메모리 저장소 */
