@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import { STATUSES, STATUS_LABELS, type Status } from '../domain/campaign';
 import type { CampaignFilter } from '../domain/filter';
 
 interface HeaderProps {
@@ -39,19 +38,6 @@ export function Header({ filter, onFilterChange, onAdd, onSeedSample, onReset }:
           value={filter.query}
           onChange={(e) => onFilterChange({ ...filter, query: e.target.value })}
         />
-        <select
-          className="input"
-          aria-label="진행상태 필터"
-          value={filter.status ?? ''}
-          onChange={(e) => onFilterChange({ ...filter, status: (e.target.value || null) as Status | null })}
-        >
-          <option value="">전체 상태</option>
-          {STATUSES.map((s) => (
-            <option key={s} value={s}>
-              {STATUS_LABELS[s]}
-            </option>
-          ))}
-        </select>
         <button type="button" className="btn btn-primary" onClick={onAdd}>
           + 신규 협업
         </button>

@@ -8,7 +8,8 @@ import {
   type ExpenseInput,
 } from './domain/campaign';
 import { buildDashboard } from './domain/dashboard';
-import { EMPTY_FILTER, isFilterActive, type CampaignFilter } from './domain/filter';
+import { buildCampaignCsv, CSV_BOM, csvFileName } from './domain/csv';
+import { EMPTY_FILTER, isFilterActive, matchesFilter, type CampaignFilter } from './domain/filter';
 import { buildOverview } from './domain/overview';
 import { settlementTotals } from './domain/settlement';
 import { buildSettlementChecks, recordPayment, type PaymentRecord } from './domain/settlementCheck';
@@ -16,6 +17,8 @@ import { buildSampleCampaigns, buildSampleExpenses } from './data/sampleData';
 import type { CampaignStore } from './storage/campaignStore';
 import { CampaignDrawer } from './ui/CampaignDrawer';
 import { Dashboard } from './ui/Dashboard';
+import { downloadTextFile } from './ui/download';
+import { FilterBar } from './ui/FilterBar';
 import { formatWon, todayIso } from './ui/format';
 import { Header } from './ui/Header';
 import { OperatingExpensesDrawer } from './ui/OperatingExpensesDrawer';
@@ -32,14 +35,22 @@ interface AppProps {
   confirm?: (message: string) => boolean;
   /** 오늘 'YYYY-MM-DD'. 상단 요약·마감 임박·정산 확인 계산과 입금일·지출일 기본값에 쓴다 */
   today?: string;
+  /** 파일 내려받기. 테스트에서 바꿔 끼운다 */
+  download?: (fileName: string, content: string) => void;
 }
 
-export function App({ store, confirm = (m) => window.confirm(m), today = todayIso() }: AppProps) {
+export function App({
+  store,
+  confirm = (m) => window.confirm(m),
+  today = todayIso(),
+  download = downloadTextFile,
+}: AppProps) {
   const { campaigns, expenses } = useSyncExternalStore(store.subscribe, store.getState);
   const [filter, setFilter] = useState<CampaignFilter>(EMPTY_FILTER);
   const [drawer, setDrawer] = useState<DrawerTarget>(null);
 
   const sections = useMemo(() => buildDashboard(campaigns, filter), [campaigns, filter]);
+  const visible = useMemo(() => campaigns.filter((c) => matchesFilter(c, filter)), [campaigns, filter]);
   const editing = drawer?.kind === 'edit' ? store.getCampaign(drawer.id) : undefined;
   const isFiltered = isFilterActive(filter);
   const totals = useMemo(() => settlementTotals(campaigns, expenses), [campaigns, expenses]);
@@ -54,6 +65,9 @@ export function App({ store, confirm = (m) => window.confirm(m), today = todayIs
     if (!confirm(`'${label}' 지출을 삭제할까요? 되돌릴 수 없습니다.`)) return;
     store.deleteExpense(expense.id);
   };
+
+  /** 지금 조건에 맞는 협업·정산 내역을 CSV로 내려받는다 (엑셀 호환을 위해 BOM 포함) */
+  const exportCsv = () => download(csvFileName(today), CSV_BOM + buildCampaignCsv(visible, expenses));
 
   const save = (draft: CampaignDraft) => {
     if (drawer?.kind === 'edit') store.updateCampaign(drawer.id, draft);
@@ -125,7 +139,8 @@ export function App({ store, confirm = (m) => window.confirm(m), today = todayIs
               onRecord={recordPaymentFor}
             />
             <SettlementSummary totals={totals} onOpenOperating={() => setDrawer({ kind: 'operating' })} />
-            {isFiltered && sections.every((s) => s.count === 0) && (
+            <FilterBar filter={filter} onFilterChange={setFilter} count={visible.length} onExportCsv={exportCsv} />
+            {isFiltered && visible.length === 0 && (
               <p className="notice">검색·필터 조건에 맞는 협업이 없습니다.</p>
             )}
             <Dashboard sections={sections} onOpen={(id) => setDrawer({ kind: 'edit', id })} />
