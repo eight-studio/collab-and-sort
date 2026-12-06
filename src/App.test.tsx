@@ -28,7 +28,7 @@ describe('빈 상태', () => {
   });
 });
 
-describe('협업 리스트', () => {
+describe('대시보드 구조', () => {
   beforeEach(() => {
     store.createCampaign({
       brandName: '브랜드 가',
@@ -52,19 +52,26 @@ describe('협업 리스트', () => {
     });
   });
 
-  it('업로드 예정일이 가까운 순으로, 날짜 미정은 뒤에 보인다', () => {
-    store.createCampaign({ brandName: '브랜드 라' });
+  it('진행 중·지급 완료 섹션 안에 월별 그룹과 요약 바가 있다', () => {
     render(<App store={store} />);
-    const brands = screen
-      .getAllByRole('button')
-      .filter((b) => b.classList.contains('brand-link'))
-      .map((b) => b.textContent);
-    expect(brands).toEqual(['브랜드 다', '브랜드 가', '브랜드 나', '브랜드 라']);
+    const active = screen.getByRole('region', { name: '진행 중' });
+    const paid = screen.getByRole('region', { name: '지급 완료' });
+
+    expect(within(active).getByRole('button', { name: /2026년 12월/ })).toBeInTheDocument();
+    const summary = within(active).getByLabelText('2026년 12월 요약');
+    expect(summary).toHaveTextContent('개수 2');
+    expect(summary).toHaveTextContent('단가 합계 150,000원');
+
+    expect(within(paid).getByRole('button', { name: /2026년 10월/ })).toBeInTheDocument();
+    expect(within(paid).getByRole('button', { name: '브랜드 다' })).toBeInTheDocument();
   });
 
   it('리스트에 정해진 컬럼이 순서대로 있고 값이 표시된다', () => {
     render(<App store={store} />);
-    const headers = screen.getAllByRole('columnheader').map((h) => h.textContent);
+    const headers = within(screen.getByRole('region', { name: '진행 중' }))
+      .getAllByRole('columnheader')
+      .slice(0, 8)
+      .map((h) => h.textContent);
     expect(headers).toEqual(['브랜드', '진행상태', '업로드 예정일', '단가', '2차활용', '대금 지급일', '협업 플랫폼', '비고']);
 
     const row = rowOf('브랜드 가');
@@ -75,6 +82,18 @@ describe('협업 리스트', () => {
     expect(cell(row, '대금 지급일')).toHaveTextContent('1/10');
     expect(cell(row, '협업 플랫폼')).toHaveTextContent('인스타틱톡');
     expect(cell(row, '비고')).toHaveTextContent('비고 메모');
+  });
+
+  it('월별 그룹을 접고 펼칠 수 있다', async () => {
+    render(<App store={store} />);
+    const toggle = screen.getByRole('button', { name: /2026년 12월/ });
+    await userEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('button', { name: '브랜드 가' })).not.toBeInTheDocument();
+    // 접어도 요약 바는 보인다
+    expect(screen.getByLabelText('2026년 12월 요약')).toHaveTextContent('개수 2');
+    await userEvent.click(toggle);
+    expect(screen.getByRole('button', { name: '브랜드 가' })).toBeInTheDocument();
   });
 
   it('검색과 상태 필터로 거른다', async () => {
@@ -126,6 +145,7 @@ describe('브랜드 상세 일정', () => {
     expect(cell(row, '진행상태')).toHaveTextContent('최종본 제작');
     expect(cell(row, '업로드 예정일')).toHaveTextContent('1/15');
     expect(cell(row, '대금 지급일')).toHaveTextContent('2/10');
+    expect(screen.getByRole('button', { name: /2027년 1월/ })).toBeInTheDocument();
 
     const saved = store.listCampaigns()[0];
     expect(saved.milestones.draft).toEqual({ date: null, done: true, memo: '피드백 반영' });
@@ -169,6 +189,7 @@ describe('신규·삭제·초기화', () => {
     expect(cell(row, '단가')).toHaveTextContent('120,000원');
     expect(cell(row, '협업 플랫폼')).toHaveTextContent('유튜브');
     expect(cell(row, '2차활용')).toHaveTextContent('O');
+    expect(screen.getByLabelText('업로드일 미정 요약')).toHaveTextContent('개수 1');
   });
 
   it('삭제는 확인을 받은 뒤에만 지운다', async () => {
