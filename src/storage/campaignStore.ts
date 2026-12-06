@@ -14,7 +14,7 @@ export type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 export const STORAGE_KEY = 'collab-and-sort:data';
 /** 저장된 JSON을 읽지 못했을 때 원본을 옮겨 두는 키 */
 export const CORRUPT_BACKUP_KEY = 'collab-and-sort:data:corrupt-backup';
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 export interface StoreState {
   campaigns: Campaign[];
@@ -208,6 +208,7 @@ export class CampaignStore {
 /**
  * 이전 버전 저장 데이터를 현재 형식으로 바꾼다. 모르는 형식이면 예외.
  * - v1 → v2: 협업 건에 과세/정산 구분(taxType) 추가, 기본값 '미지정'
+ * - v2 → v3: 협업 건에 콘텐츠 형식(formats) 추가, 기본값 빈 목록
  */
 export function migrate(data: Partial<PersistedData>): PersistedData {
   if (!Array.isArray(data.campaigns) || !Array.isArray(data.expenses)) throw new Error('unknown format');
@@ -216,6 +217,10 @@ export function migrate(data: Partial<PersistedData>): PersistedData {
   if (version === 1) {
     campaigns = campaigns.map((c) => ({ ...c, taxType: c.taxType ?? 'unspecified' }));
     version = 2;
+  }
+  if (version === 2) {
+    campaigns = campaigns.map((c) => ({ ...c, formats: c.formats ?? [] }));
+    version = 3;
   }
   if (version !== SCHEMA_VERSION) throw new Error('unknown version');
   return { version, campaigns, expenses: data.expenses };

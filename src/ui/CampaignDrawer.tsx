@@ -4,6 +4,8 @@ import {
   MILESTONE_KEYS,
   MILESTONE_LABELS,
   milestonesForStatus,
+  CONTENT_FORMATS,
+  CONTENT_FORMAT_LABELS,
   PLATFORMS,
   PLATFORM_LABELS,
   STATUSES,
@@ -12,6 +14,7 @@ import {
   TAX_TYPE_LABELS,
   ValidationError,
   type CampaignDraft,
+  type ContentFormat,
   type Expense,
   type ExpenseInput,
   type Milestone,
@@ -86,6 +89,9 @@ export function CampaignDrawer({
 
   const togglePlatform = (p: Platform) =>
     set('platforms', draft.platforms.includes(p) ? draft.platforms.filter((x) => x !== p) : [...draft.platforms, p]);
+
+  const toggleFormat = (f: ContentFormat) =>
+    set('formats', draft.formats.includes(f) ? draft.formats.filter((x) => x !== f) : [...draft.formats, f]);
 
   const changeStatus = (next: Status) => updateMilestones(milestonesForStatus(draft.milestones, next));
 
@@ -182,6 +188,23 @@ export function CampaignDrawer({
                       onClick={() => togglePlatform(p)}
                     >
                       {PLATFORM_LABELS[p]}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="field">
+                <span>콘텐츠 형식</span>
+                <div className="tag-picker" role="group" aria-label="콘텐츠 형식">
+                  {CONTENT_FORMATS.map((f) => (
+                    <button
+                      key={f}
+                      type="button"
+                      aria-pressed={draft.formats.includes(f)}
+                      className={`tag tag-format ${draft.formats.includes(f) ? 'selected' : ''}`}
+                      onClick={() => toggleFormat(f)}
+                    >
+                      {CONTENT_FORMAT_LABELS[f]}
                     </button>
                   ))}
                 </div>

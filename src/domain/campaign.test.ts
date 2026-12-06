@@ -91,6 +91,7 @@ describe('normalizeDraft', () => {
       taxType: 'unspecified',
       secondaryUsage: false,
       platforms: [],
+      formats: [],
       note: '',
       milestones: emptyMilestones(),
       paidAmount: 0,
@@ -105,11 +106,19 @@ describe('normalizeDraft', () => {
     ]);
   });
 
+  it('콘텐츠 형식도 중복 없이 정해진 순서로 정리한다', () => {
+    expect(normalizeDraft({ brandName: 'x', formats: ['longform', 'reels', 'reels'] }).formats).toEqual([
+      'reels',
+      'longform',
+    ]);
+  });
+
   it.each([
     [{ brandName: '   ' }, '브랜드명'],
     [{ brandName: 'x', rate: -1 }, 'rate'],
     [{ brandName: 'x', rate: 1.5 }, 'rate'],
     [{ brandName: 'x', platforms: ['facebook' as never] }, 'platforms'],
+    [{ brandName: 'x', formats: ['live' as never] }, 'formats'],
     [{ brandName: 'x', taxType: 'vat' as never }, 'taxType'],
     [{ brandName: 'x', paidAmount: -100 }, 'paidAmount'],
     [{ brandName: 'x', paidAt: '2026-13-01' }, 'paidAt'],

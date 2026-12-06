@@ -160,7 +160,7 @@ describe('지출 (#4)', () => {
   });
 });
 
-describe('저장 데이터 이전 (v1 → v2)', () => {
+describe('저장 데이터 이전 (v1 → v2 → v3)', () => {
   it('과세 구분이 없던 v1 데이터를 미지정으로 채워 읽는다', () => {
     const v1Campaign = {
       id: 'old-1',
@@ -178,11 +178,32 @@ describe('저장 데이터 이전 (v1 → v2)', () => {
     storage.setItem(STORAGE_KEY, JSON.stringify({ version: 1, campaigns: [v1Campaign], expenses: [] }));
     const migrated = newStore();
     expect(migrated.recoveredFromCorruption).toBe(false);
-    expect(migrated.getCampaign('old-1')).toMatchObject({ brandName: '이전 데이터', taxType: 'unspecified' });
+    expect(migrated.getCampaign('old-1')).toMatchObject({ brandName: '이전 데이터', taxType: 'unspecified', formats: [] });
 
-    // 다음 저장부터는 v2로 기록된다
+    // 다음 저장부터는 현재 버전으로 기록된다
     migrated.createCampaign({ brandName: '새 데이터' });
     expect(JSON.parse(storage.getItem(STORAGE_KEY)!).version).toBe(SCHEMA_VERSION);
+  });
+
+  it('콘텐츠 형식이 없던 v2 데이터를 빈 목록으로 채워 읽는다', () => {
+    const v2Campaign = {
+      id: 'old-2',
+      brandName: 'v2 데이터',
+      rate: 1000,
+      taxType: 'withholding',
+      secondaryUsage: false,
+      platforms: ['youtube'],
+      note: '',
+      milestones: buildSampleCampaigns()[3].milestones,
+      paidAmount: 0,
+      paidAt: null,
+      createdAt: '2026-12-01T00:00:00.000Z',
+      updatedAt: '2026-12-01T00:00:00.000Z',
+    };
+    storage.setItem(STORAGE_KEY, JSON.stringify({ version: 2, campaigns: [v2Campaign], expenses: [] }));
+    const migrated = newStore();
+    expect(migrated.recoveredFromCorruption).toBe(false);
+    expect(migrated.getCampaign('old-2')).toMatchObject({ taxType: 'withholding', platforms: ['youtube'], formats: [] });
   });
 
   it('모르는 버전은 깨진 데이터로 보고 백업한다', () => {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { milestonesForStatus, normalizeDraft, type Campaign, type CampaignInput, type Status } from './campaign';
 import { buildDashboard, groupByMonth, monthLabel } from './dashboard';
+import { EMPTY_FILTER } from './filter';
 
 let seq = 0;
 function make(input: Partial<CampaignInput> & { upload?: string | null; status?: Status }): Campaign {
@@ -49,7 +50,7 @@ describe('섹션', () => {
   const c = make({ brandName: '감마', status: 'uploaded', upload: '2026-11-01' });
 
   it('정산 완료 건은 정산 완료 섹션, 나머지는 진행 중 섹션에 들어간다', () => {
-    const [active, paid] = buildDashboard([a, b, c], { query: '', status: null });
+    const [active, paid] = buildDashboard([a, b, c], EMPTY_FILTER);
     expect(active.label).toBe('진행 중');
     expect(active.groups.flatMap((g) => g.campaigns.map((x) => x.brandName))).toEqual(['감마', '알파']);
     expect(paid.label).toBe('정산 완료');
