@@ -29,6 +29,18 @@ export const PLATFORM_LABELS: Record<Platform, string> = {
   tiktok: '틱톡',
 };
 
+/** 콘텐츠 형식 (채널별 결과물). 한 협업에 여러 개일 수 있다 */
+export const CONTENT_FORMATS = ['reels', 'shorts', 'tiktok', 'feed', 'longform'] as const;
+export type ContentFormat = (typeof CONTENT_FORMATS)[number];
+
+export const CONTENT_FORMAT_LABELS: Record<ContentFormat, string> = {
+  reels: '릴스',
+  shorts: '쇼츠',
+  tiktok: '틱톡',
+  feed: '피드',
+  longform: '롱폼',
+};
+
 /** 과세/정산 구분. 기록용 라벨이며 금액 계산에는 쓰지 않는다 */
 export const TAX_TYPES = ['unspecified', 'tax_invoice', 'withholding', 'other'] as const;
 export type TaxType = (typeof TAX_TYPES)[number];
@@ -68,6 +80,7 @@ export interface Campaign {
   taxType: TaxType;
   secondaryUsage: boolean;
   platforms: Platform[];
+  formats: ContentFormat[];
   note: string;
   milestones: Milestones;
   /** 실제 입금액·입금일 */
@@ -172,6 +185,7 @@ export function emptyDraft(): CampaignDraft {
     taxType: 'unspecified',
     secondaryUsage: false,
     platforms: [],
+    formats: [],
     note: '',
     milestones: emptyMilestones(),
     paidAmount: 0,
@@ -220,19 +234,22 @@ export function normalizeDraft(input: CampaignInput): CampaignDraft {
     taxType: input.taxType ?? 'unspecified',
     secondaryUsage: input.secondaryUsage ?? false,
     platforms: PLATFORMS.filter((p) => input.platforms?.includes(p)),
+    formats: CONTENT_FORMATS.filter((f) => input.formats?.includes(f)),
     note: (input.note ?? '').trim(),
     milestones,
     paidAmount: input.paidAmount ?? 0,
     paidAt: input.paidAt ?? null,
   };
-  validateDraft(draft, input.platforms);
+  validateDraft(draft, input.platforms, input.formats);
   return draft;
 }
 
-function validateDraft(draft: CampaignDraft, rawPlatforms?: readonly string[]): void {
+function validateDraft(draft: CampaignDraft, rawPlatforms?: readonly string[], rawFormats?: readonly string[]): void {
   if (draft.brandName === '') throw new ValidationError('brandName: 브랜드명을 입력해 주세요');
   const unknown = rawPlatforms?.find((p) => !PLATFORMS.includes(p as Platform));
   if (unknown !== undefined) throw new ValidationError(`platforms: 허용되지 않는 값입니다 (${unknown})`);
+  const unknownFormat = rawFormats?.find((f) => !CONTENT_FORMATS.includes(f as ContentFormat));
+  if (unknownFormat !== undefined) throw new ValidationError(`formats: 허용되지 않는 값입니다 (${unknownFormat})`);
   if (!TAX_TYPES.includes(draft.taxType)) throw new ValidationError(`taxType: 허용되지 않는 값입니다 (${draft.taxType})`);
   checkAmount('rate', draft.rate);
   checkAmount('paidAmount', draft.paidAmount);
